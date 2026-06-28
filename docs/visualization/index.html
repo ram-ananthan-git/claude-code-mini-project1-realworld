@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>node-express-realworld — Module Map</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 12px 20px;
+      background: #1a1d2e;
+      border-bottom: 1px solid #2d3148;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #a5b4fc;
+      letter-spacing: 0.02em;
+    }
+
+    header p {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    .controls {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+    }
+
+    .controls button {
+      padding: 5px 12px;
+      font-size: 12px;
+      background: #2d3148;
+      color: #a5b4fc;
+      border: 1px solid #3d4168;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .controls button:hover { background: #3d4168; }
+
+    #main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    #canvas {
+      flex: 1;
+      overflow: hidden;
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Legend */
+    #legend {
+      width: 220px;
+      background: #1a1d2e;
+      border-left: 1px solid #2d3148;
+      padding: 16px;
+      flex-shrink: 0;
+      overflow-y: auto;
+    }
+
+    #legend h2 {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin-bottom: 12px;
+    }
+
+    .legend-section { margin-bottom: 18px; }
+
+    .legend-section h3 {
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .legend-line {
+      width: 28px;
+      height: 2px;
+      flex-shrink: 0;
+      border-radius: 1px;
+    }
+
+    .legend-line.dashed {
+      background: repeating-linear-gradient(
+        90deg,
+        #64748b 0 6px,
+        transparent 6px 10px
+      );
+      height: 2px;
+    }
+
+    /* Tooltip */
+    #tooltip {
+      position: fixed;
+      background: #1e2235;
+      border: 1px solid #3d4168;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: #e2e8f0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
+      max-width: 260px;
+      line-height: 1.6;
+      z-index: 100;
+    }
+
+    #tooltip strong { color: #a5b4fc; display: block; margin-bottom: 4px; }
+    #tooltip .tip-file { color: #64748b; font-size: 11px; margin-bottom: 4px; }
+    #tooltip .tip-desc { color: #94a3b8; }
+
+    /* Node styles applied via D3 */
+    .node circle { stroke-width: 2; cursor: pointer; transition: r 0.15s; }
+    .node text {
+      font-size: 11px;
+      fill: #e2e8f0;
+      pointer-events: none;
+      dominant-baseline: middle;
+    }
+
+    .link {
+      fill: none;
+      stroke-opacity: 0.55;
+    }
+
+    .link.import     { stroke: #6366f1; stroke-width: 1.5; }
+    .link.data-flow  { stroke: #22d3ee; stroke-width: 2;   stroke-dasharray: 6 3; }
+    .link.error-flow { stroke: #f87171; stroke-width: 1.5; stroke-dasharray: 4 3; }
+
+    /* Marker / arrowheads */
+    .node.selected circle { stroke: #fff; stroke-width: 2.5; }
+
+    #info-panel {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      background: #1a1d2e;
+      border: 1px solid #2d3148;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-size: 11px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>node-express-realworld — Module Map</h1>
+    <p>Hover a node for details &nbsp;·&nbsp; Drag to rearrange &nbsp;·&nbsp; Scroll to zoom &nbsp;·&nbsp; Click to pin/unpin</p>
+  </div>
+  <div class="controls">
+    <button id="btn-reset">Reset view</button>
+    <button id="btn-freeze">Freeze layout</button>
+  </div>
+</header>
+
+<div id="main">
+  <div id="canvas"></div>
+
+  <div id="legend">
+    <h2>Legend</h2>
+
+    <div class="legend-section">
+      <h3>Node groups</h3>
+      <div class="legend-item"><div class="legend-dot" style="background:#6366f1"></div> Entry / routing</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#0ea5e9"></div> Controller</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#10b981"></div> Service</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f59e0b"></div> Utility / mapper</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#ec4899"></div> Middleware</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#8b5cf6"></div> Data / Prisma</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#334155"></div> Model / type</div>
+    </div>
+
+    <div class="legend-section">
+      <h3>Edge types</h3>
+      <div class="legend-item">
+        <div class="legend-line" style="background:#6366f1"></div>
+        Import / dependency
+      </div>
+      <div class="legend-item">
+        <div class="legend-line dashed"></div>
+        Data / request flow
+      </div>
+      <div class="legend-item">
+        <div class="legend-line" style="background:#f87171"></div>
+        Error propagation
+      </div>
+    </div>
+
+    <div class="legend-section">
+      <h3>Node size</h3>
+      <div class="legend-item" style="font-size:11px;color:#64748b;line-height:1.5">
+        Larger nodes have more incoming edges (more widely depended upon).
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+<div id="info-panel">Simulation running…</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Graph data — every edge is code-verified from src/ imports
+// ---------------------------------------------------------------------------
+
+const NODES = [
+  // Entry / routing
+  { id: "main.ts",           group: "entry",      file: "src/main.ts",                          desc: "HTTP server entry. Registers middleware, mounts routes, global error handler." },
+  { id: "routes.ts",         group: "entry",      file: "src/app/routes/routes.ts",             desc: "Aggregates sub-routers; mounts everything under /api." },
+
+  // Middleware
+  { id: "auth.ts",           group: "middleware",  file: "src/app/routes/auth/auth.ts",          desc: "auth.required / auth.optional — express-jwt HS256 middleware. Reads Authorization header." },
+
+  // Controllers
+  { id: "auth.controller",   group: "controller", file: "src/app/routes/auth/auth.controller.ts",    desc: "POST /users  POST /users/login  GET /user  PUT /user" },
+  { id: "article.controller",group: "controller", file: "src/app/routes/article/article.controller.ts", desc: "Articles, comments, and favorites endpoints." },
+  { id: "profile.controller",group: "controller", file: "src/app/routes/profile/profile.controller.ts", desc: "GET /profiles/:username  POST/DELETE /profiles/:username/follow" },
+  { id: "tag.controller",    group: "controller", file: "src/app/routes/tag/tag.controller.ts",  desc: "GET /tags" },
+
+  // Services
+  { id: "auth.service",      group: "service",    file: "src/app/routes/auth/auth.service.ts",      desc: "createUser, login, getCurrentUser, updateUser. Calls bcryptjs + generateToken." },
+  { id: "article.service",   group: "service",    file: "src/app/routes/article/article.service.ts", desc: "createArticle, getArticles, getFeed, getArticle, updateArticle, deleteArticle, comments, favorites." },
+  { id: "profile.service",   group: "service",    file: "src/app/routes/profile/profile.service.ts", desc: "getProfile, followUser, unfollowUser." },
+  { id: "tag.service",       group: "service",    file: "src/app/routes/tag/tag.service.ts",      desc: "getTags — returns top tags." },
+
+  // Utilities / mappers
+  { id: "token.utils",       group: "util",       file: "src/app/routes/auth/token.utils.ts",    desc: "generateToken(id) — signs JWT with HS256, 60-day expiry." },
+  { id: "article.mapper",    group: "util",       file: "src/app/routes/article/article.mapper.ts", desc: "articleMapper() — shapes Prisma Article into API response object." },
+  { id: "author.mapper",     group: "util",       file: "src/app/routes/article/author.mapper.ts",  desc: "authorMapper() — shapes User into author sub-object." },
+  { id: "profile.utils",     group: "util",       file: "src/app/routes/profile/profile.utils.ts",  desc: "profileMapper() — shapes User into profile response object." },
+
+  // Data layer
+  { id: "prisma-client",     group: "data",       file: "src/prisma/prisma-client.ts",           desc: "Singleton PrismaClient. Dev-cached on global to prevent hot-reload leaks." },
+  { id: "schema.prisma",     group: "data",       file: "src/prisma/schema.prisma",              desc: "PostgreSQL schema: User, Article, Comment, Tag. Cascade delete on Comment/Article." },
+
+  // Model / type files
+  { id: "HttpException",     group: "model",      file: "src/app/models/http-exception.model.ts", desc: "Custom error class. Carries errorCode + message. Caught by global handler in main.ts." },
+  { id: "user.model",        group: "model",      file: "src/app/routes/auth/user.model.ts",     desc: "TypeScript interface for User." },
+  { id: "article.model",     group: "model",      file: "src/app/routes/article/article.model.ts", desc: "TypeScript interface for Article." },
+  { id: "tag.model",         group: "model",      file: "src/app/routes/tag/tag.model.ts",       desc: "TypeScript interface for Tag." },
+  { id: "profile.model",     group: "model",      file: "src/app/routes/profile/profile.model.ts", desc: "TypeScript interface for Profile." },
+  { id: "user-request.d.ts", group: "model",      file: "src/app/routes/auth/user-request.d.ts", desc: "Express Request type extension — adds req.auth.user.id." },
+];
+
+// source → target, type: "import" | "data-flow" | "error-flow"
+const LINKS = [
+  // main.ts wires
+  { source: "main.ts",            target: "routes.ts",          type: "import" },
+  { source: "main.ts",            target: "HttpException",       type: "import" },
+
+  // routes.ts → controllers
+  { source: "routes.ts",          target: "auth.controller",    type: "import" },
+  { source: "routes.ts",          target: "article.controller", type: "import" },
+  { source: "routes.ts",          target: "profile.controller", type: "import" },
+  { source: "routes.ts",          target: "tag.controller",     type: "import" },
+
+  // controllers → auth middleware
+  { source: "auth.controller",    target: "auth.ts",            type: "import" },
+  { source: "article.controller", target: "auth.ts",            type: "import" },
+  { source: "profile.controller", target: "auth.ts",            type: "import" },
+  { source: "tag.controller",     target: "auth.ts",            type: "import" },
+
+  // controllers → services
+  { source: "auth.controller",    target: "auth.service",       type: "data-flow" },
+  { source: "article.controller", target: "article.service",    type: "data-flow" },
+  { source: "profile.controller", target: "profile.service",    type: "data-flow" },
+  { source: "tag.controller",     target: "tag.service",        type: "data-flow" },
+
+  // auth.ts → token.utils (shares secret logic)
+  { source: "auth.ts",            target: "token.utils",        type: "import" },
+
+  // services → prisma-client
+  { source: "auth.service",       target: "prisma-client",      type: "data-flow" },
+  { source: "article.service",    target: "prisma-client",      type: "data-flow" },
+  { source: "profile.service",    target: "prisma-client",      type: "data-flow" },
+  { source: "tag.service",        target: "prisma-client",      type: "data-flow" },
+
+  // prisma-client → schema (schema drives the generated client)
+  { source: "prisma-client",      target: "schema.prisma",      type: "data-flow" },
+
+  // services → mappers/utils
+  { source: "auth.service",       target: "token.utils",        type: "import" },
+  { source: "article.service",    target: "article.mapper",     type: "import" },
+  { source: "article.service",    target: "profile.utils",      type: "import" },
+  { source: "article.service",    target: "tag.model",          type: "import" },
+  { source: "profile.service",    target: "profile.utils",      type: "import" },
+
+  // mapper chain
+  { source: "article.mapper",     target: "author.mapper",      type: "import" },
+
+  // mappers → models
+  { source: "profile.utils",      target: "user.model",         type: "import" },
+  { source: "profile.utils",      target: "profile.model",      type: "import" },
+  { source: "author.mapper",      target: "user.model",         type: "import" },
+
+  // services → HttpException (thrown on errors)
+  { source: "auth.service",       target: "HttpException",      type: "error-flow" },
+  { source: "article.service",    target: "HttpException",      type: "error-flow" },
+  { source: "profile.service",    target: "HttpException",      type: "error-flow" },
+
+  // auth.service → models
+  { source: "auth.service",       target: "user.model",         type: "import" },
+];
+
+// ---------------------------------------------------------------------------
+// Colour + radius helpers
+// ---------------------------------------------------------------------------
+const GROUP_COLOR = {
+  entry:      "#6366f1",
+  middleware: "#ec4899",
+  controller: "#0ea5e9",
+  service:    "#10b981",
+  util:       "#f59e0b",
+  data:       "#8b5cf6",
+  model:      "#475569",
+};
+
+// Count in-degree for node radius
+const inDegree = {};
+NODES.forEach(n => { inDegree[n.id] = 0; });
+LINKS.forEach(l => { inDegree[l.target] = (inDegree[l.target] || 0) + 1; });
+const nodeRadius = id => 8 + Math.sqrt(inDegree[id] || 0) * 3.5;
+
+// ---------------------------------------------------------------------------
+// SVG / D3 setup
+// ---------------------------------------------------------------------------
+const container = document.getElementById("canvas");
+const W = container.clientWidth;
+const H = container.clientHeight;
+
+const svg = d3.select("#canvas")
+  .append("svg")
+  .attr("width", "100%")
+  .attr("height", "100%");
+
+// Arrowhead markers per link type
+const defs = svg.append("defs");
+["import", "data-flow", "error-flow"].forEach(type => {
+  const color = type === "import" ? "#6366f1" : type === "data-flow" ? "#22d3ee" : "#f87171";
+  defs.append("marker")
+    .attr("id", `arrow-${type}`)
+    .attr("viewBox", "0 -4 8 8")
+    .attr("refX", 14)
+    .attr("refY", 0)
+    .attr("markerWidth", 6)
+    .attr("markerHeight", 6)
+    .attr("orient", "auto")
+    .append("path")
+      .attr("d", "M0,-4L8,0L0,4")
+      .attr("fill", color)
+      .attr("opacity", 0.75);
+});
+
+const g = svg.append("g");  // zoomable group
+
+// Zoom
+const zoom = d3.zoom()
+  .scaleExtent([0.2, 3])
+  .on("zoom", e => g.attr("transform", e.transform));
+svg.call(zoom);
+
+document.getElementById("btn-reset").onclick = () =>
+  svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(W * 0.05, H * 0.1).scale(0.85));
+
+// ---------------------------------------------------------------------------
+// Force simulation
+// ---------------------------------------------------------------------------
+const simulation = d3.forceSimulation(NODES)
+  .force("link", d3.forceLink(LINKS).id(d => d.id).distance(d => {
+    // space out by edge type
+    if (d.type === "data-flow") return 130;
+    if (d.type === "import")    return 100;
+    return 90;
+  }).strength(0.5))
+  .force("charge", d3.forceManyBody().strength(-380))
+  .force("center", d3.forceCenter(W / 2, H / 2))
+  .force("collide", d3.forceCollide(d => nodeRadius(d.id) + 14))
+  .force("x", d3.forceX(W / 2).strength(0.04))
+  .force("y", d3.forceY(H / 2).strength(0.04));
+
+// ---------------------------------------------------------------------------
+// Draw links
+// ---------------------------------------------------------------------------
+const link = g.append("g").attr("class", "links")
+  .selectAll("line")
+  .data(LINKS)
+  .enter().append("line")
+    .attr("class", d => `link ${d.type}`)
+    .attr("marker-end", d => `url(#arrow-${d.type})`);
+
+// ---------------------------------------------------------------------------
+// Draw nodes
+// ---------------------------------------------------------------------------
+const node = g.append("g").attr("class", "nodes")
+  .selectAll("g")
+  .data(NODES)
+  .enter().append("g")
+    .attr("class", "node")
+    .call(d3.drag()
+      .on("start", (event, d) => {
+        if (!event.active) simulation.alphaTarget(0.3).restart();
+        d.fx = d.x; d.fy = d.y;
+      })
+      .on("drag", (event, d) => { d.fx = event.x; d.fy = event.y; })
+      .on("end", (event, d) => {
+        if (!event.active) simulation.alphaTarget(0);
+        // leave pinned unless user clicks to unpin
+      })
+    )
+    .on("click", (event, d) => {
+      if (d.fx != null) { d.fx = null; d.fy = null; }
+      else              { d.fx = d.x;  d.fy = d.y;  }
+      // highlight connected edges
+      link.attr("stroke-opacity", l =>
+        l.source.id === d.id || l.target.id === d.id ? 1 : 0.18);
+      node.select("circle").attr("stroke-opacity", n =>
+        n.id === d.id ||
+        LINKS.some(l => (l.source.id === d.id && l.target.id === n.id) ||
+                        (l.target.id === d.id && l.source.id === n.id))
+          ? 1 : 0.35);
+    });
+
+// background circle (hit area)
+node.append("circle")
+  .attr("r", d => nodeRadius(d.id))
+  .attr("fill", d => GROUP_COLOR[d.group] + "33")
+  .attr("stroke", d => GROUP_COLOR[d.group]);
+
+// inner dot
+node.append("circle")
+  .attr("r", d => Math.max(4, nodeRadius(d.id) * 0.45))
+  .attr("fill", d => GROUP_COLOR[d.group])
+  .attr("pointer-events", "none");
+
+// label
+node.append("text")
+  .attr("x", d => nodeRadius(d.id) + 5)
+  .attr("y", 0)
+  .text(d => d.id);
+
+// ---------------------------------------------------------------------------
+// Tooltip
+// ---------------------------------------------------------------------------
+const tooltip = document.getElementById("tooltip");
+
+node.on("mousemove", (event, d) => {
+  tooltip.style.opacity = "1";
+  tooltip.style.left = (event.clientX + 14) + "px";
+  tooltip.style.top  = (event.clientY - 10) + "px";
+  const ins  = LINKS.filter(l => l.target.id === d.id).map(l => l.source.id);
+  const outs = LINKS.filter(l => l.source.id === d.id).map(l => l.target.id);
+  tooltip.innerHTML = `
+    <strong>${d.id}</strong>
+    <div class="tip-file">${d.file}</div>
+    <div class="tip-desc">${d.desc}</div>
+    ${ins.length  ? `<div style="margin-top:6px;color:#6366f1;font-size:11px">◀ ${ins.join(", ")}</div>`  : ""}
+    ${outs.length ? `<div style="margin-top:2px;color:#22d3ee;font-size:11px">▶ ${outs.join(", ")}</div>` : ""}
+  `;
+})
+.on("mouseleave", () => { tooltip.style.opacity = "0"; });
+
+// Double-click canvas to deselect all
+svg.on("dblclick.deselect", () => {
+  link.attr("stroke-opacity", 0.55);
+  node.select("circle:first-child").attr("stroke-opacity", 1);
+});
+
+// ---------------------------------------------------------------------------
+// Simulation tick
+// ---------------------------------------------------------------------------
+const infoPanel = document.getElementById("info-panel");
+let frozen = false;
+
+simulation.on("tick", () => {
+  link
+    .attr("x1", d => d.source.x)
+    .attr("y1", d => d.source.y)
+    .attr("x2", d => d.target.x)
+    .attr("y2", d => d.target.y);
+
+  node.attr("transform", d => `translate(${d.x},${d.y})`);
+});
+
+simulation.on("end", () => {
+  infoPanel.textContent = "Layout stable — drag nodes, scroll to zoom, click to highlight.";
+});
+
+document.getElementById("btn-freeze").onclick = () => {
+  frozen = !frozen;
+  if (frozen) {
+    simulation.stop();
+    NODES.forEach(d => { d.fx = d.x; d.fy = d.y; });
+    document.getElementById("btn-freeze").textContent = "Unfreeze";
+    infoPanel.textContent = "Layout frozen.";
+  } else {
+    NODES.forEach(d => { d.fx = null; d.fy = null; });
+    simulation.alpha(0.3).restart();
+    document.getElementById("btn-freeze").textContent = "Freeze layout";
+    infoPanel.textContent = "Simulation running…";
+  }
+};
+
+// Initial zoom to fit
+svg.call(zoom.transform, d3.zoomIdentity.translate(W * 0.05, H * 0.1).scale(0.85));
+</script>
+</body>
+</html>
